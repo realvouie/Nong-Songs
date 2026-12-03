@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.1.2
+- Same features as v1.1.1 (update release).
+
+## v1.1.1
+- Same features as v1.1.0, published on GitHub so the auto-updater can deliver it to iPhone.
+
 ## v1.1.0
 - **Catalog**: browse every song in Vouie's song library, search by name or artist, and download with one tap. **Get** sets a song up for the levels it was made for; **Use here** puts it on the song you're looking at.
 - **Song library**: Search now checks Vouie's own song library first, then Song File Hub.
