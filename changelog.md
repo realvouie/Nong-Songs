@@ -1,13 +1,15 @@
 # Changelog
 
-## v1.1.3
+## v1.1.4
 - New mod icon.
-- Fixed the **Catalog** and the song library not loading.
 - Fixed start offsets sometimes being ignored when a song started playing.
 - **Search** now shows "Got it" for songs you already downloaded and updates the list right after a download.
 - **Add Link**: the song name is now optional; it's taken from the link's file name if you leave it blank.
 - Failed downloads no longer leave stray files behind.
 - iPhone: updates installed from the update popup are signed automatically by the Geode launcher, so you no longer need **Force Resign**.
+
+## v1.1.3
+- Fixed the **Catalog** and the song library not loading.
 
 ## v1.1.2
 - Same features as v1.1.1 (update release).
