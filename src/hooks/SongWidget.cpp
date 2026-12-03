@@ -7,6 +7,7 @@
 #include <Geode/ui/BasedButtonSprite.hpp>
 
 #include "../NongManager.hpp"
+#include "../Startup.hpp"
 #include "../ui/Popups.hpp"
 
 using namespace geode::prelude;
@@ -34,7 +35,8 @@ class $modify(NSSongWidget, CustomSongWidget) {
             return false;
         }
         // Music library cells are tiny list rows; the button only goes on the full song box.
-        if (!isMusicLibrary) this->addNongButton();
+        // Hidden while Jukebox is running (Nong Songs is dormant then).
+        if (!isMusicLibrary && !nong::isDormant()) this->addNongButton();
         return true;
     }
 

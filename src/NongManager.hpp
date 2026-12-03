@@ -63,6 +63,8 @@ public:
         int startOffset, std::string sourceType, std::string url, bool makeActive
     );
     void setActive(int key, std::string const& id);
+    // True if this song ID already has a NONG downloaded from `url`.
+    bool hasNongFromUrl(int key, std::string const& url);
     void remove(int key, std::string const& id);
 
     // Remembers the original title/artist of a song the first time we see it.

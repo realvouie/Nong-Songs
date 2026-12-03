@@ -231,6 +231,12 @@ Result<Nong> NongManager::addFile(
     return Ok(nong);
 }
 
+bool NongManager::hasNongFromUrl(int key, std::string const& url) {
+    auto* data = this->find(key);
+    if (!data || url.empty()) return false;
+    return std::ranges::any_of(data->nongs, [&](Nong const& n) { return n.url == url; });
+}
+
 void NongManager::setActive(int key, std::string const& id) {
     auto& data = this->getOrCreate(key);
     data.active = (id.empty() || !data.findNong(id)) ? "" : id;

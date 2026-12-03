@@ -8,7 +8,7 @@
 	},
 	"id": "vouie.nong-songs",
 	"name": "Nong Songs",
-	"version": "v1.0.0",
+	"version": "v1.1.1",
 	"developer": "Vouie",
 	"description": "Replace any level's song with your own (NONG songs), including on iPhone",
 	"tags": [
@@ -16,15 +16,30 @@
 		"online",
 		"utility"
 	],
-	"incompatibilities": {
-		"fleym.nongd": "*"
-	},
 	"settings": {
+		"auto-update": {
+			"name": "Auto-update",
+			"description": "Check GitHub for new Nong Songs versions when the game starts and offer to install them.",
+			"type": "bool",
+			"default": true
+		},
+		"jukebox-check": {
+			"name": "Switch to Jukebox when available",
+			"description": "When the official Jukebox mod supports your device, offer to switch to it. While Jukebox is installed and enabled, Nong Songs turns itself off; it turns back on automatically if Jukebox is removed or disabled.",
+			"type": "bool",
+			"default": true
+		},
 		"index-urls": {
 			"name": "Song index URLs",
-			"description": "Comma-separated list of song index JSON files used by the Search button. The defaults are the Song File Hub indexes that Jukebox uses.",
+			"description": "Comma-separated list of song index JSON files used by the Search button. The first is Vouie's own song library; the others are the Song File Hub indexes that Jukebox uses.",
 			"type": "string",
-			"default": "https://raw.githubusercontent.com/FlafyDev/auto-nong-indexes/v2/auto-nong-index.min.json, https://raw.githubusercontent.com/FlafyDev/auto-nong-indexes/v2/sfh-index.min.json"
+			"default": "https://raw.githubusercontent.com/realvouie/Nong-Songs-Library/main/index.json, https://raw.githubusercontent.com/FlafyDev/auto-nong-indexes/v2/auto-nong-index.min.json, https://raw.githubusercontent.com/FlafyDev/auto-nong-indexes/v2/sfh-index.min.json"
+		},
+		"catalog-url": {
+			"name": "Catalog URL",
+			"description": "Song index shown in the Catalog (every song, browsable). Defaults to Vouie's song library.",
+			"type": "string",
+			"default": "https://raw.githubusercontent.com/realvouie/Nong-Songs-Library/main/index.json"
 		},
 		"request-timeout": {
 			"name": "Index timeout (s)",
@@ -42,5 +57,8 @@
 			"min": 30,
 			"max": 600
 		}
+	},
+	"links": {
+		"source": "https://github.com/realvouie/Nong-Songs"
 	}
 }

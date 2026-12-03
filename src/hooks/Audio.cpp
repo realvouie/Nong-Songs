@@ -11,6 +11,7 @@
 #include <Geode/modify/MusicDownloadManager.hpp>
 
 #include "../NongManager.hpp"
+#include "../Startup.hpp"
 
 using namespace geode::prelude;
 using nong::NongManager;
@@ -20,7 +21,7 @@ namespace {
 // Returns the active NONG path for a key and remembers its offset for FMOD.
 std::optional<std::string> nongPathFor(int key) {
     auto& mgr = NongManager::get();
-    if (mgr.m_bypass > 0) return std::nullopt;
+    if (mgr.m_bypass > 0 || nong::isDormant()) return std::nullopt;
     auto const* active = mgr.activeNong(key);
     if (!active) return std::nullopt;
     auto path = mgr.pathFor(key, *active).string();
@@ -52,7 +53,7 @@ class $modify(NSMusicDownloadManager, MusicDownloadManager) {
 
     SongInfoObject* getSongInfoObject(int id) {
         auto* obj = MusicDownloadManager::getSongInfoObject(id);
-        if (!obj || m_fields->rawInfo) return obj;
+        if (!obj || m_fields->rawInfo || nong::isDormant()) return obj;
 
         auto& mgr = NongManager::get();
         auto* data = mgr.find(id);
@@ -102,7 +103,7 @@ class $modify(GJGameLevel) {
 
 class $modify(LevelTools) {
     static std::string getAudioTitle(int id) {
-        if (!g_disableTitleOverride) {
+        if (!g_disableTitleOverride && !nong::isDormant()) {
             if (auto const* active = NongManager::get().activeNong(NongManager::keyFor(id, true))) {
                 return active->name;
             }

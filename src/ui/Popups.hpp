@@ -10,6 +10,7 @@
 #include <optional>
 
 #include "../Download.hpp"
+#include "../IndexManager.hpp"
 
 namespace nong {
 
@@ -26,6 +27,7 @@ protected:
     void onPickFile();
     void onAddUrl();
     void onSearch();
+    void onCatalog();
     void confirmDelete(std::string id, std::string name);
 
     int m_key = 0;
@@ -62,6 +64,29 @@ protected:
     std::shared_ptr<DownloadProgress> m_progress;
     bool m_busy = false;
     bool m_added = false;
+};
+
+// Every song in your own library, searchable by name / artist.
+// `key` is the song the popup was opened from (0 = none), for the "Use here" button.
+class CatalogPopup : public geode::Popup {
+public:
+    static CatalogPopup* create(int key, std::function<void()> onAdded);
+
+protected:
+    bool init(int key, std::function<void()> onAdded);
+    void load(bool force);
+    void showResults();
+    void get(CatalogEntry entry, std::vector<int> targets);
+    void tickProgress(float);
+
+    int m_key = 0;
+    std::function<void()> m_onAdded;
+    geode::ScrollLayer* m_list = nullptr;
+    geode::TextInput* m_search = nullptr;
+    cocos2d::CCLabelBMFont* m_status = nullptr;
+    cocos2d::CCNode* m_spinner = nullptr;
+    std::shared_ptr<DownloadProgress> m_progress;
+    bool m_busy = false;
 };
 
 // Results from the online song indexes (Song File Hub) for one song ID.

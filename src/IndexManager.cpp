@@ -5,6 +5,7 @@
 #include <asp/fs/fs.hpp>
 #include <asp/time/Duration.hpp>
 
+#include <algorithm>
 #include <sstream>
 
 #include "Async.hpp"
@@ -29,11 +30,18 @@ std::vector<std::string> indexUrls() {
     return out;
 }
 
+std::string catalogUrl() {
+    std::string url = Mod::get()->getSettingValue<std::string>("catalog-url");
+    auto start = url.find_first_not_of(" \t\r\n");
+    auto end = url.find_last_not_of(" \t\r\n");
+    return start == std::string::npos ? "" : url.substr(start, end - start + 1);
+}
+
 std::string cacheNameFor(std::string const& url) {
     return fmt::format("index-{:x}.json", std::hash<std::string>{}(url));
 }
 
-void parseIndex(std::string const& body, IndexMap& out) {
+void parseIndex(std::string const& body, IndexMap& out, std::vector<CatalogEntry>* catalog) {
     auto parsed = matjson::parse(body);
     if (!parsed) {
         log::warn("Failed to parse song index: {}", parsed.unwrapErr());
@@ -52,20 +60,29 @@ void parseIndex(std::string const& body, IndexMap& out) {
         song.indexName = indexName;
         if (song.url.empty() || !entry["songs"].isArray()) continue;
 
+        CatalogEntry item;
+        item.song = song;
         for (auto const& id : entry["songs"]) {
             auto res = id.asInt();
             if (!res) continue;
-            out[static_cast<int>(res.unwrap())].push_back(song);
+            int songID = static_cast<int>(res.unwrap());
+            out[songID].push_back(song);
+            item.songIDs.push_back(songID);
         }
+        if (catalog && !item.songIDs.empty()) catalog->push_back(std::move(item));
     }
 }
 
 struct FetchResult {
     IndexMap songs;
+    std::vector<CatalogEntry> catalog;
+    bool catalogLoaded = false;
     std::string error;
 };
 
-arc::Future<FetchResult> fetchAll(std::vector<std::string> urls, asp::fs::Path cacheDir, int timeout) {
+arc::Future<FetchResult> fetchAll(
+    std::vector<std::string> urls, std::string catalogSource, asp::fs::Path cacheDir, int timeout
+) {
     FetchResult result;
     (void)asp::fs::createDirAll(cacheDir);
 
@@ -95,7 +112,9 @@ arc::Future<FetchResult> fetchAll(std::vector<std::string> urls, asp::fs::Path c
             }
         }
 
-        parseIndex(body, result.songs);
+        bool isCatalog = !catalogSource.empty() && url == catalogSource;
+        parseIndex(body, result.songs, isCatalog ? &result.catalog : nullptr);
+        if (isCatalog) result.catalogLoaded = true;
     }
     co_return result;
 }
@@ -122,11 +141,18 @@ void IndexManager::load(std::function<void()> done) {
     m_loading = true;
 
     int timeout = static_cast<int>(Mod::get()->getSettingValue<int64_t>("request-timeout"));
+    // The catalog index is always fetched, even if someone removed it from the search list.
+    auto urls = indexUrls();
+    auto catalog = catalogUrl();
+    if (!catalog.empty() && std::ranges::find(urls, catalog) == urls.end()) urls.push_back(catalog);
+
     runAsync<FetchResult>(
-        fetchAll(indexUrls(), Mod::get()->getSaveDir() / "index-cache", std::max(timeout, 10)),
+        fetchAll(std::move(urls), catalog, Mod::get()->getSaveDir() / "index-cache", std::max(timeout, 10)),
         [](FetchResult result) {
             auto& self = IndexManager::get();
             self.m_songs = std::move(result.songs);
+            self.m_catalog = std::move(result.catalog);
+            self.m_catalogLoaded = result.catalogLoaded;
             self.m_lastError = std::move(result.error);
             self.m_loaded = !self.m_songs.empty();
             self.m_loading = false;

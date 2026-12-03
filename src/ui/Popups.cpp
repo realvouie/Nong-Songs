@@ -12,6 +12,7 @@
 #include "../Async.hpp"
 #include "../IndexManager.hpp"
 #include "../NongManager.hpp"
+#include "../Startup.hpp"
 
 using namespace geode::prelude;
 
@@ -88,6 +89,17 @@ ScrollLayer* makeList(CCNode* parent, float yOffset) {
     return list;
 }
 
+// 1234567 -> "1234567", -1 -> "R1" (RobTop's song for main level 1)
+std::string describeIDs(std::vector<int> const& ids) {
+    std::string out;
+    for (size_t i = 0; i < ids.size() && i < 4; i++) {
+        if (i) out += ", ";
+        out += ids[i] < 0 ? fmt::format("R{}", -ids[i]) : fmt::to_string(ids[i]);
+    }
+    if (ids.size() > 4) out += fmt::format(" +{}", ids.size() - 4);
+    return out;
+}
+
 std::string lowercase(std::string s) {
     std::ranges::transform(s, s.begin(), [](unsigned char c) { return std::tolower(c); });
     return s;
@@ -121,12 +133,21 @@ bool NongPopup::init(int key, CustomSongWidget* widget) {
 
     m_list = makeList(m_mainLayer, 5.f);
 
+    // Small "i" button in the top-right corner: shows the changelog.
+    auto* infoMenu = CCMenu::create();
+    infoMenu->setContentSize({24.f, 24.f});
+    auto* infoSpr = CCSprite::createWithSpriteFrameName("GJ_infoIcon_001.png");
+    infoSpr->setScale(.7f);
+    infoMenu->addChildAtPosition(CCMenuItemExt::createSpriteExtra(infoSpr, [](auto) { showChangelog(); }), Anchor::Center);
+    m_mainLayer->addChildAtPosition(infoMenu, Anchor::TopRight, {-18.f, -18.f});
+
     auto* bottom = CCMenu::create();
     bottom->setContentSize({340.f, 34.f});
     bottom->setLayout(RowLayout::create()->setGap(8.f)->setAutoScale(true));
     bottom->addChild(textButton("Add File", "GJ_button_01.png", .6f, [this](auto) { this->onPickFile(); }));
     bottom->addChild(textButton("Add Link", "GJ_button_02.png", .6f, [this](auto) { this->onAddUrl(); }));
     bottom->addChild(textButton("Search", "GJ_button_03.png", .6f, [this](auto) { this->onSearch(); }));
+    bottom->addChild(textButton("Catalog", "GJ_button_04.png", .6f, [this](auto) { this->onCatalog(); }));
     bottom->updateLayout();
     m_mainLayer->addChildAtPosition(bottom, Anchor::Bottom, {0.f, 24.f});
 
@@ -295,6 +316,14 @@ void NongPopup::onSearch() {
     }
 }
 
+void NongPopup::onCatalog() {
+    if (auto* popup = CatalogPopup::create(m_key, [self = WeakRef(this)]() {
+            if (auto p = self.lock()) p->refresh();
+        })) {
+        popup->show();
+    }
+}
+
 // ---------------------------------------------------------------- AddNongPopup
 
 AddNongPopup* AddNongPopup::create(
@@ -450,6 +479,183 @@ void AddNongPopup::onClose(CCObject* sender) {
     }
     if (m_pending && !m_added) (void)asp::fs::removeFile(*m_pending);
     Popup::onClose(sender);
+}
+
+// ---------------------------------------------------------------- CatalogPopup
+
+CatalogPopup* CatalogPopup::create(int key, std::function<void()> onAdded) {
+    auto* ret = new CatalogPopup();
+    if (ret->init(key, std::move(onAdded))) {
+        ret->autorelease();
+        return ret;
+    }
+    delete ret;
+    return nullptr;
+}
+
+bool CatalogPopup::init(int key, std::function<void()> onAdded) {
+    if (!Popup::init(370.f, 280.f)) return false;
+    m_key = key;
+    m_onAdded = std::move(onAdded);
+
+    this->setTitle("Song Catalog");
+
+    m_search = TextInput::create(230.f, "Search name or artist");
+    m_search->setCommonFilter(CommonFilter::Any);
+    m_search->setScale(.75f);
+    m_search->setCallback([this](std::string const&) { this->showResults(); });
+    m_mainLayer->addChildAtPosition(m_search, Anchor::Top, {-22.f, -50.f});
+
+    auto* refreshMenu = CCMenu::create();
+    refreshMenu->setContentSize({30.f, 30.f});
+    auto* refreshSpr = CCSprite::createWithSpriteFrameName("GJ_updateBtn_001.png");
+    refreshSpr->setScale(.55f);
+    refreshMenu->addChildAtPosition(
+        CCMenuItemExt::createSpriteExtra(refreshSpr, [this](auto) { this->load(true); }), Anchor::Center
+    );
+    m_mainLayer->addChildAtPosition(refreshMenu, Anchor::Top, {118.f, -50.f});
+
+    m_list = makeList(m_mainLayer, -14.f);
+
+    m_status = CCLabelBMFont::create("", "chatFont.fnt");
+    m_status->setScale(.65f);
+    m_mainLayer->addChildAtPosition(m_status, Anchor::Bottom, {0.f, 22.f});
+
+    this->schedule(schedule_selector(CatalogPopup::tickProgress), .1f);
+    this->load(false);
+    return true;
+}
+
+void CatalogPopup::load(bool force) {
+    if (m_busy) return;
+    if (!m_spinner) {
+        m_spinner = LoadingSpinner::create(36.f);
+        m_mainLayer->addChildAtPosition(m_spinner, Anchor::Center, {0.f, -14.f});
+    }
+    fillList(m_list, {});
+    m_status->setString("Loading catalog...");
+
+    auto done = [self = WeakRef(this)]() {
+        if (auto popup = self.lock()) popup->showResults();
+    };
+    if (force) IndexManager::get().reload(done);
+    else IndexManager::get().load(done);
+}
+
+void CatalogPopup::showResults() {
+    if (m_spinner) {
+        m_spinner->removeFromParent();
+        m_spinner = nullptr;
+    }
+
+    auto& index = IndexManager::get();
+    if (!index.catalogLoaded()) {
+        m_status->setString("Couldn't load the catalog. Check your connection and tap refresh.");
+        fillList(m_list, {});
+        return;
+    }
+
+    auto const& catalog = index.catalog();
+    std::string query = lowercase(m_search->getString());
+    auto& mgr = NongManager::get();
+
+    std::vector<CCNode*> rows;
+    size_t matches = 0;
+    constexpr size_t MAX_ROWS = 100;
+
+    // Newest songs are at the end of the library, so list it backwards.
+    for (auto it = catalog.rbegin(); it != catalog.rend(); ++it) {
+        auto const& entry = *it;
+        if (!query.empty() && lowercase(entry.song.name).find(query) == std::string::npos &&
+            lowercase(entry.song.artist).find(query) == std::string::npos) {
+            continue;
+        }
+        matches++;
+        if (rows.size() >= MAX_ROWS) continue;
+
+        auto* menu = CCMenu::create();
+        bool forThisSong = std::ranges::find(entry.songIDs, m_key) != entry.songIDs.end();
+        bool haveAll = std::ranges::all_of(entry.songIDs, [&](int id) { return mgr.hasNongFromUrl(id, entry.song.url); });
+
+        if (haveAll) {
+            menu->addChild(textButton("Got it", "GJ_button_05.png", .45f, [](auto) {}));
+        } else {
+            menu->addChild(textButton("Get", "GJ_button_01.png", .45f, [this, entry](auto) {
+                this->get(entry, entry.songIDs);
+            }));
+        }
+        if (m_key != 0 && !forThisSong) {
+            if (mgr.hasNongFromUrl(m_key, entry.song.url)) {
+                menu->addChild(textButton("Added", "GJ_button_05.png", .45f, [](auto) {}));
+            } else {
+                menu->addChild(textButton("Use here", "GJ_button_02.png", .45f, [this, entry](auto) {
+                    this->get(entry, {m_key});
+                }));
+            }
+        }
+
+        std::string sub = fmt::format("{}  -  for {}", entry.song.artist, describeIDs(entry.songIDs));
+        rows.push_back(makeRow(static_cast<int>(rows.size()), entry.song.name, sub, menu));
+    }
+
+    fillList(m_list, rows);
+    handleTouchPriority(this, true);
+
+    if (catalog.empty()) {
+        m_status->setString("The library has no songs yet.");
+    } else if (matches == 0) {
+        m_status->setString("No songs match your search.");
+    } else if (matches > MAX_ROWS) {
+        m_status->setString(fmt::format("Showing {} of {} songs - search to narrow it down", MAX_ROWS, matches).c_str());
+    } else {
+        m_status->setString(fmt::format("{} song{}", matches, matches == 1 ? "" : "s").c_str());
+    }
+}
+
+void CatalogPopup::get(CatalogEntry entry, std::vector<int> targets) {
+    if (m_busy) return;
+    m_busy = true;
+    m_progress = std::make_shared<DownloadProgress>();
+    m_status->setString(fmt::format("Downloading {}... 0%", entry.song.name).c_str());
+
+    downloadSong(entry.song.url, m_progress, [self = WeakRef(this), entry, targets, onAdded = m_onAdded](
+        Result<asp::fs::Path> result
+    ) {
+        auto popup = self.lock();
+        if (popup) popup->m_busy = false;
+        if (!result) {
+            if (popup) popup->m_status->setString("Download failed");
+            FLAlertLayer::create("Download failed", result.unwrapErr(), "OK")->show();
+            return;
+        }
+
+        // One download, registered for every song ID it's meant for (copied for the extras).
+        auto& mgr = NongManager::get();
+        auto downloaded = result.unwrap();
+        std::optional<asp::fs::Path> firstCopy;
+        for (int target : targets) {
+            if (mgr.hasNongFromUrl(target, entry.song.url)) continue;
+            auto added = firstCopy
+                ? mgr.addFile(target, *firstCopy, false, entry.song.name, entry.song.artist, entry.song.startOffset, "catalog", entry.song.url, true)
+                : mgr.addFile(target, downloaded, true, entry.song.name, entry.song.artist, entry.song.startOffset, "catalog", entry.song.url, true);
+            if (!added) {
+                FLAlertLayer::create("Error", added.unwrapErr(), "OK")->show();
+                break;
+            }
+            if (!firstCopy) firstCopy = mgr.pathFor(target, added.unwrap());
+        }
+        if (!firstCopy) (void)asp::fs::removeFile(downloaded);
+
+        Notification::create(fmt::format("{} is ready", entry.song.name), NotificationIcon::Success)->show();
+        if (onAdded) onAdded();
+        if (popup) popup->showResults();
+    });
+}
+
+void CatalogPopup::tickProgress(float) {
+    if (m_busy && m_progress) {
+        m_status->setString(fmt::format("Downloading... {}%", static_cast<int>(m_progress->value * 100.f)).c_str());
+    }
 }
 
 // ---------------------------------------------------------------- IndexPopup
