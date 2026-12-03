@@ -1,0 +1,16 @@
+{
+  "manifest": 1,
+  "name": "Vouie's Song Library",
+  "id": "realvouie-nong-songs-library",
+  "url": "https://raw.githubusercontent.com/realvouie/Nong-Songs-Library/main/index.json",
+  "description": "Songs shared by realvouie for Nong Songs",
+  "lastUpdate": 1796258741,
+  "links": {},
+  "features": {},
+  "nongs": {
+   "youtube": {},
+   "hosted": {
+    "c5al4ypmdnk6": {"name": "Teeth - Slowed", "artist": "Blair", "url": "https://raw.githubusercontent.com/realvouie/Nong-Songs-Library/main/songs/teeth-slowed-c5al4y.mp3", "startOffset": 0, "songs": [569938], "verifiedLevelIDs": []}
+   }
+  }
+}
