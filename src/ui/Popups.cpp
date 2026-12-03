@@ -41,21 +41,41 @@ CCLabelBMFont* makeLabel(std::string const& text, char const* font, float maxWid
     return label;
 }
 
-// A list row: background, two lines of text on the left, a menu on the right.
-CCNode* makeRow(int index, std::string const& title, std::string const& subtitle, CCMenu* rightMenu) {
+// Rounded dark panel (GD's standard rounded square).
+CCScale9Sprite* panel(CCSize size, GLubyte opacity, ccColor3B color = {0, 0, 0}) {
+    auto* bg = CCScale9Sprite::create("square02b_001.png", {0, 0, 80, 80});
+    bg->setContentSize(size);
+    bg->setColor(color);
+    bg->setOpacity(opacity);
+    return bg;
+}
+
+// A list row: rounded background, two lines of text on the left, a menu on the right.
+// `active` rows get a green tint and a check mark so the playing song stands out.
+CCNode* makeRow(int index, std::string const& title, std::string const& subtitle, CCMenu* rightMenu, bool active = false) {
     auto* row = CCNode::create();
     row->setContentSize({LIST_W, ROW_H});
 
-    auto* bg = CCLayerColor::create(index % 2 == 0 ? ccc4(0, 0, 0, 70) : ccc4(0, 0, 0, 40), LIST_W, ROW_H - 2.f);
-    bg->setPosition({0.f, 1.f});
+    auto* bg = active ? panel({LIST_W - 6.f, ROW_H - 4.f}, 110, {60, 190, 110})
+                      : panel({LIST_W - 6.f, ROW_H - 4.f}, index % 2 == 0 ? 75 : 45);
+    bg->setPosition({LIST_W / 2.f, ROW_H / 2.f});
     row->addChild(bg);
 
-    auto* titleLabel = makeLabel(title, "bigFont.fnt", 170.f, .5f);
-    titleLabel->setPosition({8.f, ROW_H * .64f});
+    float textX = 10.f;
+    if (active) {
+        auto* check = CCSprite::createWithSpriteFrameName("GJ_completesIcon_001.png");
+        check->setScale(.45f);
+        check->setPosition({14.f, ROW_H / 2.f});
+        row->addChild(check);
+        textX = 26.f;
+    }
+
+    auto* titleLabel = makeLabel(title, "bigFont.fnt", 172.f - textX, .48f);
+    titleLabel->setPosition({textX, ROW_H * .63f});
     row->addChild(titleLabel);
 
-    auto* subLabel = makeLabel(subtitle, "goldFont.fnt", 170.f, .45f);
-    subLabel->setPosition({8.f, ROW_H * .28f});
+    auto* subLabel = makeLabel(subtitle, "goldFont.fnt", 180.f - textX, .42f);
+    subLabel->setPosition({textX, ROW_H * .27f});
     row->addChild(subLabel);
 
     rightMenu->setAnchorPoint({1.f, .5f});
@@ -64,13 +84,24 @@ CCNode* makeRow(int index, std::string const& title, std::string const& subtitle
     rightMenu->setLayout(
         RowLayout::create()->setGap(4.f)->setAxisAlignment(AxisAlignment::End)->setAutoScale(false)
     );
-    rightMenu->setPosition({LIST_W - 6.f, ROW_H / 2.f});
+    rightMenu->setPosition({LIST_W - 10.f, ROW_H / 2.f});
     row->addChild(rightMenu);
     return row;
 }
 
-void fillList(ScrollLayer* list, std::vector<CCNode*> const& rows) {
+// Fills a list; with no rows, shows `emptyText` in the middle instead.
+void fillList(ScrollLayer* list, std::vector<CCNode*> const& rows, std::string const& emptyText = "") {
     list->m_contentLayer->removeAllChildren();
+    if (rows.empty() && !emptyText.empty()) {
+        list->m_contentLayer->setContentSize({LIST_W, LIST_H});
+        auto* label = CCLabelBMFont::create(emptyText.c_str(), "bigFont.fnt");
+        label->limitLabelWidth(LIST_W - 30.f, .45f, .1f);
+        label->setOpacity(150);
+        label->setPosition({LIST_W / 2.f, LIST_H / 2.f});
+        list->m_contentLayer->addChild(label);
+        list->scrollToTop();
+        return;
+    }
     float height = std::max(LIST_H, rows.size() * ROW_H);
     list->m_contentLayer->setContentSize({LIST_W, height});
     for (size_t i = 0; i < rows.size(); i++) {
@@ -81,9 +112,7 @@ void fillList(ScrollLayer* list, std::vector<CCNode*> const& rows) {
 }
 
 ScrollLayer* makeList(CCNode* parent, float yOffset) {
-    auto* listBg = CCLayerColor::create(ccc4(0, 0, 0, 60), LIST_W, LIST_H);
-    listBg->ignoreAnchorPointForPosition(false);
-    parent->addChildAtPosition(listBg, Anchor::Center, {0.f, yOffset});
+    parent->addChildAtPosition(panel({LIST_W + 8.f, LIST_H + 8.f}, 90), Anchor::Center, {0.f, yOffset});
 
     auto* list = ScrollLayer::create({LIST_W, LIST_H});
     list->ignoreAnchorPointForPosition(false);
@@ -100,6 +129,15 @@ std::string describeIDs(std::vector<int> const& ids) {
     }
     if (ids.size() > 4) out += fmt::format(" +{}", ids.size() - 4);
     return out;
+}
+
+// How a NONG got onto the device, for the row subtitle.
+char const* sourceLabel(std::string const& source) {
+    if (source == "local") return "Your file";
+    if (source == "url") return "Link";
+    if (source == "index") return "Search";
+    if (source == "catalog") return "Catalog";
+    return "Added";
 }
 
 std::string lowercase(std::string s) {
@@ -171,17 +209,15 @@ void NongPopup::rebuildList() {
     // Original song row
     {
         auto* menu = CCMenu::create();
-        if (!active) {
-            menu->addChild(textButton("Active", "GJ_button_05.png", .5f, [](auto) {}));
-        } else {
+        if (active) {
             menu->addChild(textButton("Use", "GJ_button_01.png", .5f, [this](auto) {
                 NongManager::get().setActive(m_key, "");
                 this->refresh();
             }));
         }
         std::string name = data && !data->defaultName.empty() ? data->defaultName : "Original song";
-        std::string artist = data && !data->defaultArtist.empty() ? "Original - " + data->defaultArtist : "Original";
-        rows.push_back(makeRow(0, name, artist, menu));
+        std::string artist = data && !data->defaultArtist.empty() ? data->defaultArtist + "  -  Original" : "The level's own song";
+        rows.push_back(makeRow(0, name, artist, menu, !active));
     }
 
     if (data) {
@@ -191,9 +227,7 @@ void NongPopup::rebuildList() {
             bool isActive = active && active->id == n.id;
             auto* menu = CCMenu::create();
 
-            if (isActive) {
-                menu->addChild(textButton("Active", "GJ_button_05.png", .5f, [](auto) {}));
-            } else if (exists) {
+            if (!isActive && exists) {
                 menu->addChild(textButton("Use", "GJ_button_01.png", .5f, [this, id = n.id](auto) {
                     NongManager::get().setActive(m_key, id);
                     this->refresh();
@@ -201,15 +235,15 @@ void NongPopup::rebuildList() {
             }
 
             auto* trash = CCSprite::createWithSpriteFrameName("GJ_trashBtn_001.png");
-            trash->setScale(.6f);
+            trash->setScale(.55f);
             menu->addChild(CCMenuItemExt::createSpriteExtra(trash, [this, id = n.id, name = n.name](auto) {
                 this->confirmDelete(id, name);
             }));
 
-            std::string sub = n.artist;
-            if (!exists) sub = "File missing - " + sub;
-            else if (n.startOffset != 0) sub += fmt::format("  (offset {}ms)", n.startOffset);
-            rows.push_back(makeRow(index++, n.name, sub, menu));
+            std::string sub = fmt::format("{}  -  {}", n.artist, sourceLabel(n.source));
+            if (!exists) sub = "File missing  -  " + n.artist;
+            else if (n.startOffset != 0) sub += fmt::format("  -  starts at {:.1f}s", n.startOffset / 1000.f);
+            rows.push_back(makeRow(index++, n.name, sub, menu, isActive));
         }
     }
 
@@ -553,13 +587,12 @@ void CatalogPopup::load(bool force) {
         m_mainLayer->addChildAtPosition(m_spinner, Anchor::Center, {0.f, -14.f});
     }
     fillList(m_list, {});
-    m_status->setString("Loading catalog...");
+    m_status->setColor({255, 255, 255});
+    m_status->setString("Loading the song library...");
 
-    auto done = [self = WeakRef(this)]() {
+    IndexManager::get().loadCatalog(force, [self = WeakRef(this)]() {
         if (auto popup = self.lock()) popup->showResults();
-    };
-    if (force) IndexManager::get().reload(done);
-    else IndexManager::get().load(done);
+    });
 }
 
 void CatalogPopup::showResults() {
@@ -570,10 +603,12 @@ void CatalogPopup::showResults() {
 
     auto& index = IndexManager::get();
     if (!index.catalogLoaded()) {
-        m_status->setString("Couldn't load the catalog. Check your connection and tap refresh.");
-        fillList(m_list, {});
+        m_status->setColor({255, 120, 120});
+        m_status->setString(index.catalogError().empty() ? "Couldn't load the song library." : index.catalogError().c_str());
+        fillList(m_list, {}, "Tap the refresh button to try again");
         return;
     }
+    m_status->setColor(index.catalogFromCache() ? ccColor3B{255, 210, 120} : ccColor3B{255, 255, 255});
 
     auto const& catalog = index.catalog();
     std::string query = lowercase(m_search->getString());
@@ -618,18 +653,17 @@ void CatalogPopup::showResults() {
         rows.push_back(makeRow(static_cast<int>(rows.size()), entry.song.name, sub, menu));
     }
 
-    fillList(m_list, rows);
+    std::string empty = catalog.empty() ? "No songs in the library yet" : "No songs match your search";
+    fillList(m_list, rows, empty);
     handleTouchPriority(this, true);
 
-    if (catalog.empty()) {
-        m_status->setString("The library has no songs yet.");
-    } else if (matches == 0) {
-        m_status->setString("No songs match your search.");
-    } else if (matches > MAX_ROWS) {
-        m_status->setString(fmt::format("Showing {} of {} songs - search to narrow it down", MAX_ROWS, matches).c_str());
-    } else {
-        m_status->setString(fmt::format("{} song{}", matches, matches == 1 ? "" : "s").c_str());
-    }
+    std::string status;
+    if (catalog.empty()) status = "The library is empty for now.";
+    else if (matches == 0) status = "Try a different search.";
+    else if (matches > MAX_ROWS) status = fmt::format("Showing {} of {} songs - search to narrow it down", MAX_ROWS, matches);
+    else status = fmt::format("{} song{} in the library", matches, matches == 1 ? "" : "s");
+    if (index.catalogFromCache()) status += " (offline - saved list)";
+    m_status->setString(status.c_str());
 }
 
 void CatalogPopup::get(CatalogEntry entry, std::vector<int> targets) {
@@ -727,7 +761,8 @@ void IndexPopup::showResults() {
         return;
     }
     if (!songs || songs->empty()) {
-        m_status->setString("No songs found for this ID");
+        m_status->setString("No songs found for this song ID yet");
+        fillList(m_list, {}, "Nothing here - try the Catalog");
         return;
     }
     m_status->setString(fmt::format("{} songs found", songs->size()).c_str());

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.1.5
+- **Catalog fixed for real**: it now loads only your song library (a tiny file) instead of waiting for every song index, so it opens in a second or two. Old saved settings and old library links can't break it anymore.
+- The Catalog remembers the last list, so it still works offline (marked "offline - saved list").
+- Clear error message and a refresh button when the library can't be reached.
+- New look for the song lists: rounded rows, and the song that's playing is highlighted green with a check mark.
+- Each NONG shows where it came from (Your file, Link, Search or Catalog) and its start time.
+- Friendlier messages when a list is empty.
+
 ## v1.1.4
 - New mod icon.
 - Fixed start offsets sometimes being ignored when a song started playing.

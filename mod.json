@@ -8,7 +8,7 @@
 	},
 	"id": "vouie.nong-songs",
 	"name": "Nong Songs",
-	"version": "v1.1.4",
+	"version": "v1.1.5",
 	"developer": "Vouie",
 	"description": "Replace any level's song with your own (NONG songs), including on iPhone",
 	"tags": [
@@ -30,16 +30,10 @@
 			"default": true
 		},
 		"index-urls": {
-			"name": "Song index URLs",
-			"description": "Comma-separated list of song index JSON files used by the Search button. The first is Vouie's own song library; the others are the Song File Hub indexes that Jukebox uses.",
+			"name": "Extra song indexes",
+			"description": "Song index JSON files the Search button also checks (comma-separated). Vouie's song library is always included. Defaults to the Song File Hub indexes Jukebox uses.",
 			"type": "string",
-			"default": "https://raw.githubusercontent.com/realvouie/Nong-Songs/main/index.json, https://raw.githubusercontent.com/FlafyDev/auto-nong-indexes/v2/auto-nong-index.min.json, https://raw.githubusercontent.com/FlafyDev/auto-nong-indexes/v2/sfh-index.min.json"
-		},
-		"catalog-url": {
-			"name": "Catalog URL",
-			"description": "Song index shown in the Catalog (every song, browsable). Defaults to Vouie's song library.",
-			"type": "string",
-			"default": "https://raw.githubusercontent.com/realvouie/Nong-Songs/main/index.json"
+			"default": "https://raw.githubusercontent.com/FlafyDev/auto-nong-indexes/v2/auto-nong-index.min.json, https://raw.githubusercontent.com/FlafyDev/auto-nong-indexes/v2/sfh-index.min.json"
 		},
 		"request-timeout": {
 			"name": "Index timeout (s)",
