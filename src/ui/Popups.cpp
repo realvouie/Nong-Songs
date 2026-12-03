@@ -1,5 +1,7 @@
 #include "Popups.hpp"
 
+#include <cctype>
+
 #include <Geode/binding/ButtonSprite.hpp>
 #include <Geode/binding/CustomSongWidget.hpp>
 #include <Geode/binding/SongInfoObject.hpp>
@@ -373,7 +375,7 @@ bool AddNongPopup::init(
         pasteMenu->addChildAtPosition(paste, Anchor::Center);
         m_mainLayer->addChildAtPosition(pasteMenu, Anchor::Center, {132.f, y + 32.f});
     }
-    m_nameInput = addInput("Song name", CommonFilter::Any);
+    m_nameInput = addInput(fileMode ? "Song name" : "Song name (optional)", CommonFilter::Any);
     m_artistInput = addInput("Artist", CommonFilter::Any);
     m_offsetInput = addInput("Start offset in ms (optional)", CommonFilter::Uint);
 
@@ -400,6 +402,24 @@ void AddNongPopup::onAdd() {
     if (m_busy) return;
     std::string name = m_nameInput->getString();
     std::string artist = m_artistInput->getString();
+    if (name.empty() && !m_pending && m_urlInput) {
+        // No name typed: use the file name from the link ("my%20song.mp3" -> "my song")
+        std::string url = m_urlInput->getString();
+        std::string file = url.substr(0, url.find_first_of("?#"));
+        file = file.substr(file.find_last_of('/') + 1);
+        if (auto dot = file.find_last_of('.'); dot != std::string::npos) file = file.substr(0, dot);
+        std::string decoded;
+        for (size_t i = 0; i < file.size(); i++) {
+            if (file[i] == '%' && i + 2 < file.size() && std::isxdigit(static_cast<unsigned char>(file[i + 1])) &&
+                std::isxdigit(static_cast<unsigned char>(file[i + 2]))) {
+                decoded += static_cast<char>(std::stoi(file.substr(i + 1, 2), nullptr, 16));
+                i += 2;
+            } else {
+                decoded += file[i] == '_' ? ' ' : file[i];
+            }
+        }
+        name = decoded;
+    }
     if (name.empty()) {
         Notification::create("Enter a song name", NotificationIcon::Warning)->show();
         return;
@@ -716,6 +736,11 @@ void IndexPopup::showResults() {
     int i = 0;
     for (auto const& song : *songs) {
         auto* menu = CCMenu::create();
+        if (NongManager::get().hasNongFromUrl(m_key, song.url)) {
+            menu->addChild(textButton("Got it", "GJ_button_05.png", .5f, [](auto) {}));
+            rows.push_back(makeRow(i++, song.name, fmt::format("{}  -  {}", song.artist, song.indexName), menu));
+            continue;
+        }
         menu->addChild(textButton("Get", "GJ_button_01.png", .5f, [this, song](auto) {
             if (m_busy) return;
             m_busy = true;
@@ -730,17 +755,20 @@ void IndexPopup::showResults() {
                     FLAlertLayer::create("Download failed", result.unwrapErr(), "OK")->show();
                     return;
                 }
+                auto downloaded = result.unwrap();
                 auto added = NongManager::get().addFile(
-                    key, result.unwrap(), true, song.name, song.artist, song.startOffset, "index", song.url, true
+                    key, downloaded, true, song.name, song.artist, song.startOffset, "index", song.url, true
                 );
                 if (!added) {
+                    (void)asp::fs::removeFile(downloaded);
                     FLAlertLayer::create("Error", added.unwrapErr(), "OK")->show();
                     return;
                 }
                 Notification::create(fmt::format("{} is now active", song.name), NotificationIcon::Success)->show();
                 if (popup) {
-                    popup->m_status->setString(fmt::format("Added {}", song.name).c_str());
                     if (popup->m_onAdded) popup->m_onAdded();
+                    popup->showResults();
+                    popup->m_status->setString(fmt::format("Added {}", song.name).c_str());
                 }
             });
         }));

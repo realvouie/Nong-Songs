@@ -25,8 +25,7 @@ std::optional<std::string> nongPathFor(int key) {
     auto const* active = mgr.activeNong(key);
     if (!active) return std::nullopt;
     auto path = mgr.pathFor(key, *active).string();
-    mgr.m_lastNongPath = path;
-    mgr.m_lastNongOffset = active->startOffset;
+    mgr.m_offsetByPath[path] = active->startOffset;
     return path;
 }
 
@@ -138,8 +137,8 @@ class $modify(FMODAudioEngine) {
     ) {
         auto& mgr = NongManager::get();
         int offset = 0;
-        if (!mgr.m_lastNongPath.empty() && audioFilename == mgr.m_lastNongPath) {
-            offset = std::max(0, mgr.m_lastNongOffset);
+        if (auto it = mgr.m_offsetByPath.find(audioFilename); it != mgr.m_offsetByPath.end()) {
+            offset = std::max(0, it->second);
         }
         mgr.m_playingOffset = offset;
 

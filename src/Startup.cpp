@@ -11,6 +11,7 @@
 #include <Geode/ui/GeodeUI.hpp>
 #include <Geode/ui/MDPopup.hpp>
 #include <Geode/ui/Notification.hpp>
+#include <Geode/utils/file.hpp>
 #include <Geode/utils/web.hpp>
 #include <asp/fs/fs.hpp>
 #include <asp/time/Duration.hpp>
@@ -259,6 +260,21 @@ void installUpdate(std::string const& url, std::string const& version) {
             }
             (void)asp::fs::removeFile(downloaded);
         }
+#ifdef GEODE_IS_IOS
+        // Same as Geode's own installer: put the new binary where the iPhone launcher looks,
+        // so it gets signed automatically on the next launch (no Force Resign needed).
+        if (auto unzip = file::Unzip::create(target)) {
+            auto zip = std::move(unzip).unwrap();
+            if (auto bin = zip.extract(platformBinaryName())) {
+                auto dir = dirs::getModRuntimeDir() / "binaries";
+                (void)asp::fs::createDirAll(dir);
+                auto bytes = std::move(bin).unwrap();
+                if (auto w = asp::fs::write(dir / platformBinaryName(), std::span<uint8_t const>(bytes.data(), bytes.size())); !w) {
+                    log::warn("Could not stage the new binary for signing: {}", w.unwrapErr().message());
+                }
+            }
+        }
+#endif
         offerRestart("Updated!", fmt::format("Nong Songs <cg>{}</c> is installed.", version));
     });
 }

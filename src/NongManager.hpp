@@ -76,8 +76,7 @@ public:
 
     // Offset handling: pathForSong remembers which file it handed out, and
     // FMODAudioEngine applies the offset when that exact file starts playing.
-    std::string m_lastNongPath;
-    int m_lastNongOffset = 0;
+    std::unordered_map<std::string, int> m_offsetByPath;
     int m_playingOffset = 0;
 
 private:
