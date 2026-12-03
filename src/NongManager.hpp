@@ -51,6 +51,8 @@ public:
     asp::fs::Path pendingDir() const;
 
     SongData* find(int key);
+    // Every song ID that has data (for the My Songs tab).
+    std::unordered_map<int, SongData> const& all() const { return m_songs; }
     SongData& getOrCreate(int key);
 
     // Active NONG for this key whose file actually exists, or nullptr when the original should play.

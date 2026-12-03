@@ -2,6 +2,7 @@
 // so RobTop's songs can be swapped too. They have no song box like online levels do.
 
 #include <Geode/Geode.hpp>
+#include <Geode/binding/ButtonSprite.hpp>
 #include <Geode/binding/BoomScrollLayer.hpp>
 #include <Geode/binding/GJGameLevel.hpp>
 #include <Geode/binding/LevelTools.hpp>
@@ -22,7 +23,8 @@ class $modify(NSLevelSelect, LevelSelectLayer) {
         if (nong::isDormant()) return true;
 
         auto winSize = CCDirector::get()->getWinSize();
-        auto* spr = CircleButtonSprite::createWithSpriteFrameName("GJ_playMusicBtn_001.png", .55f, CircleBaseColor::Pink);
+        CCNode* spr = CircleButtonSprite::createWithSpriteFrameName("GJ_playMusicBtn_001.png", .55f, CircleBaseColor::Pink);
+        if (!spr) spr = ButtonSprite::create("NONG", "bigFont.fnt", "GJ_button_02.png", .6f);  // never crash on a missing texture
         spr->setScale(.75f);
         auto* btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(NSLevelSelect::onNongSongs));
         btn->setID("nong-button"_spr);

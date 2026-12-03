@@ -8,15 +8,23 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "../Download.hpp"
 #include "../IndexManager.hpp"
 
 namespace nong {
 
-// Main list: original song + every NONG added for one song ID.
+// The Nong Songs menu: one big popup with four tabs.
+//   This Song - the original + every NONG for this song, Add File / Add Link
+//   Catalog   - every song in Vouie's library, searchable
+//   Search    - songs for this song ID from the library and Song File Hub
+//   My Songs  - every NONG on this device, for any level
 class NongPopup : public geode::Popup {
 public:
+    enum class Tab { ThisSong, Catalog, Search, MySongs };
+
     static NongPopup* create(int key, CustomSongWidget* widget);
     void refresh();
     // Shown under the title for main levels ("Stereo Madness - RobTop song").
@@ -24,25 +32,48 @@ public:
 
 protected:
     bool init(int key, CustomSongWidget* widget);
+    void onClose(cocos2d::CCObject*) override;
+
+    void switchTab(Tab tab);
+    void buildTabs();
+    void buildToolbar();
     void rebuildList();
+    void setStatus(std::string const& text, cocos2d::ccColor3B color = {255, 255, 255});
+    void showSpinner(bool show);
+
+    std::vector<cocos2d::CCNode*> thisSongRows();
+    std::vector<cocos2d::CCNode*> catalogRows(std::string& emptyText);
+    std::vector<cocos2d::CCNode*> searchRows(std::string& emptyText);
+    std::vector<cocos2d::CCNode*> mySongsRows(std::string& emptyText);
+
     void updateWidget();
     void onPickFile();
     void onAddUrl();
-    void onSearch();
-    void onCatalog();
-    void confirmDelete(std::string id, std::string name);
+    void confirmDelete(int key, std::string id, std::string name);
+    void download(IndexSong song, std::vector<int> targets, std::string source);
+    void tickProgress(float);
 
     int m_key = 0;
+    Tab m_tab = Tab::ThisSong;
     geode::WeakRef<CustomSongWidget> m_widget;
-    cocos2d::CCLabelBMFont* m_idLabel = nullptr;
+    cocos2d::CCLabelBMFont* m_subtitle = nullptr;
+    cocos2d::CCMenu* m_tabMenu = nullptr;
+    cocos2d::CCMenu* m_toolbar = nullptr;
+    geode::TextInput* m_filter = nullptr;
+    std::string m_filterText;
     geode::ScrollLayer* m_list = nullptr;
+    cocos2d::CCLabelBMFont* m_status = nullptr;
+    cocos2d::CCNode* m_spinner = nullptr;
+    std::shared_ptr<DownloadProgress> m_progress;
+    std::string m_downloadName;
+    bool m_busy = false;
     bool m_picking = false;
 };
 
 // Name / artist / offset form, used for picked files and for direct links.
 class AddNongPopup : public geode::Popup {
 public:
-    // pendingFile set = local file mode, otherwise URL mode.
+    // pendingFile set = local file mode, otherwise link mode.
     static AddNongPopup* create(
         int key, std::optional<asp::fs::Path> pendingFile, std::string suggestedName, std::function<void()> onAdded
     );
@@ -67,48 +98,6 @@ protected:
     std::shared_ptr<DownloadProgress> m_progress;
     bool m_busy = false;
     bool m_added = false;
-};
-
-// Every song in your own library, searchable by name / artist.
-// `key` is the song the popup was opened from (0 = none), for the "Use here" button.
-class CatalogPopup : public geode::Popup {
-public:
-    static CatalogPopup* create(int key, std::function<void()> onAdded);
-
-protected:
-    bool init(int key, std::function<void()> onAdded);
-    void load(bool force);
-    void showResults();
-    void get(CatalogEntry entry, std::vector<int> targets);
-    void tickProgress(float);
-
-    int m_key = 0;
-    std::function<void()> m_onAdded;
-    geode::ScrollLayer* m_list = nullptr;
-    geode::TextInput* m_search = nullptr;
-    cocos2d::CCLabelBMFont* m_status = nullptr;
-    cocos2d::CCNode* m_spinner = nullptr;
-    std::shared_ptr<DownloadProgress> m_progress;
-    bool m_busy = false;
-};
-
-// Results from the online song indexes (Song File Hub) for one song ID.
-class IndexPopup : public geode::Popup {
-public:
-    static IndexPopup* create(int key, std::function<void()> onAdded);
-
-protected:
-    bool init(int key, std::function<void()> onAdded);
-    void showResults();
-    void tickProgress(float);
-
-    int m_key = 0;
-    std::function<void()> m_onAdded;
-    geode::ScrollLayer* m_list = nullptr;
-    cocos2d::CCLabelBMFont* m_status = nullptr;
-    cocos2d::CCNode* m_spinner = nullptr;
-    std::shared_ptr<DownloadProgress> m_progress;
-    bool m_busy = false;
 };
 
 }  // namespace nong

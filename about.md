@@ -2,12 +2,12 @@
 
 Swap any level's song for your own **NONG** (not-on-Newgrounds) song. Works on **iPhone**, plus Windows, Mac and Android.
 
-Tap the pink **music button** above the song name on a level page (or in the editor's song settings) to:
+Tap the pink **music button** next to the song name on a level page, in the editor's song settings, or on the main level select screen. The Nong Songs menu has four tabs:
 
-- **Add File**: pick an mp3, ogg, wav, m4a, aac, flac or aiff from your device (on iPhone this opens the Files app).
-- **Add Link**: paste a direct link to an audio file and download it.
-- **Search**: find songs for that song ID in Vouie's song library and on Song File Hub, and download them in one tap.
-- **Catalog**: browse every song in Vouie's library. **Get** sets a song up for the levels it was made for; **Use here** puts it on the song you opened the popup from.
+- **This Song**: switch between the original and your NONGs, or add one with **Add File** (any mp3, ogg, wav, m4a, aac, flac or aiff; the Files app on iPhone) or **Add Link**.
+- **Catalog**: browse every song in Vouie's song library and download with one tap.
+- **Search**: find songs made for that song ID in the library and on Song File Hub.
+- **My Songs**: every NONG on your device, for any level.
 
 Switch between NONGs and the original at any time. Works for Newgrounds/library songs and RobTop's official songs.
 

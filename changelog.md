@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.2.0
+**Brand new Nong Songs menu**
+- Everything is now in one big menu with four tabs:
+  - **This Song**: the original song and all your NONGs for it, plus **Add File** and **Add Link**.
+  - **Catalog**: every song in the library, with a search box.
+  - **Search**: songs made for this song ID from the library and Song File Hub.
+  - **My Songs**: every NONG on your device, for any level, with Use and Delete.
+- Bigger, easier-to-tap buttons sized for iPhone screens.
+- The song that's playing is highlighted green with a check mark and labeled **Playing**.
+
+**Fixes**
+- The Nong Songs button on a level's song box now sits next to the song title instead of on top of it, and stays in place when the song changes.
+- Add Link: the link box and the Paste button no longer overlap, and long links can be typed.
+- Fixed possible crashes from missing button textures and from buttons inside lists.
+- The song box only updates when it's still showing the same song.
+- Catalog and Search show clear loading, empty and error states, with a Reload button.
+
 ## v1.1.6
 - **Main levels**: swap the songs of RobTop's main levels (Stereo Madness, Back On Track...). Tap the new pink music button on the right side of the level select screen to pick a NONG for the level that's showing.
 

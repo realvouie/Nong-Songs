@@ -1,6 +1,7 @@
 // Adds the Nong Songs button to the song box on level pages and in the editor.
 
 #include <Geode/Geode.hpp>
+#include <Geode/binding/ButtonSprite.hpp>
 #include <Geode/binding/CustomSongWidget.hpp>
 #include <Geode/binding/SongInfoObject.hpp>
 #include <Geode/modify/CustomSongWidget.hpp>
@@ -43,7 +44,8 @@ class $modify(NSSongWidget, CustomSongWidget) {
     void addNongButton() {
         if (m_fields->menu || !m_songLabel) return;
 
-        auto* spr = CircleButtonSprite::createWithSpriteFrameName("GJ_playMusicBtn_001.png", .55f, CircleBaseColor::Pink);
+        CCNode* spr = CircleButtonSprite::createWithSpriteFrameName("GJ_playMusicBtn_001.png", .55f, CircleBaseColor::Pink);
+        if (!spr) spr = ButtonSprite::create("NONG", "bigFont.fnt", "GJ_button_02.png", .6f);  // never crash on a missing texture
         spr->setScale(.55f);
         auto* btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(NSSongWidget::onNongButton));
         btn->setID("nong-button"_spr);
@@ -55,12 +57,26 @@ class $modify(NSSongWidget, CustomSongWidget) {
         menu->addChildAtPosition(btn, Anchor::Center);
         if (m_buttonMenu) menu->setTouchPriority(m_buttonMenu->getTouchPriority());
 
-        // Just above the start of the song title (or the NCS logo when it is shown).
-        CCPoint pos = (m_ncsLogo && m_ncsLogo->isVisible()) ? m_ncsLogo->getPosition() : m_songLabel->getPosition();
-        menu->setPosition(pos + CCPoint{-9.f, 13.f});
         menu->setZOrder(10);
         this->addChild(menu);
         m_fields->menu = menu;
+        this->placeNongButton();
+    }
+
+    // Left of the song title, vertically centred on it, so it never covers the text.
+    // (The title's left edge moves with its anchor/length, so measure it each time.)
+    void placeNongButton() {
+        auto* menu = m_fields->menu;
+        if (!menu || !m_songLabel) return;
+        CCNode* anchorNode = (m_ncsLogo && m_ncsLogo->isVisible()) ? static_cast<CCNode*>(m_ncsLogo) : m_songLabel;
+        auto box = anchorNode->boundingBox();
+        float half = menu->getContentSize().width / 2.f;
+        menu->setPosition({box.getMinX() - half - 4.f, box.getMidY()});
+    }
+
+    void updateSongInfo() {
+        CustomSongWidget::updateSongInfo();
+        this->placeNongButton();
     }
 
     void onNongButton(CCObject*) {
