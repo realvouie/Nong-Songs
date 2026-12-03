@@ -1,0 +1,553 @@
+#include "Popups.hpp"
+
+#include <Geode/binding/ButtonSprite.hpp>
+#include <Geode/binding/CustomSongWidget.hpp>
+#include <Geode/binding/SongInfoObject.hpp>
+#include <Geode/ui/LoadingSpinner.hpp>
+#include <Geode/ui/Notification.hpp>
+#include <Geode/utils/async.hpp>
+#include <Geode/utils/file.hpp>
+#include <asp/fs/fs.hpp>
+
+#include "../Async.hpp"
+#include "../IndexManager.hpp"
+#include "../NongManager.hpp"
+
+using namespace geode::prelude;
+
+namespace nong {
+
+namespace {
+
+constexpr float LIST_W = 320.f;
+constexpr float LIST_H = 150.f;
+constexpr float ROW_H = 36.f;
+
+CCMenuItemSpriteExtra* textButton(
+    char const* text, char const* bg, float scale, geode::Function<void(CCMenuItemSpriteExtra*)> cb
+) {
+    auto* spr = ButtonSprite::create(text, "bigFont.fnt", bg, .8f);
+    spr->setScale(scale);
+    return CCMenuItemExt::createSpriteExtra(spr, std::move(cb));
+}
+
+CCLabelBMFont* makeLabel(std::string const& text, char const* font, float maxWidth, float maxScale) {
+    auto* label = CCLabelBMFont::create(text.c_str(), font);
+    label->setAnchorPoint({0.f, .5f});
+    label->limitLabelWidth(maxWidth, maxScale, .1f);
+    return label;
+}
+
+// A list row: background, two lines of text on the left, a menu on the right.
+CCNode* makeRow(int index, std::string const& title, std::string const& subtitle, CCMenu* rightMenu) {
+    auto* row = CCNode::create();
+    row->setContentSize({LIST_W, ROW_H});
+
+    auto* bg = CCLayerColor::create(index % 2 == 0 ? ccc4(0, 0, 0, 70) : ccc4(0, 0, 0, 40), LIST_W, ROW_H - 2.f);
+    bg->setPosition({0.f, 1.f});
+    row->addChild(bg);
+
+    auto* titleLabel = makeLabel(title, "bigFont.fnt", 170.f, .5f);
+    titleLabel->setPosition({8.f, ROW_H * .64f});
+    row->addChild(titleLabel);
+
+    auto* subLabel = makeLabel(subtitle, "goldFont.fnt", 170.f, .45f);
+    subLabel->setPosition({8.f, ROW_H * .28f});
+    row->addChild(subLabel);
+
+    rightMenu->setAnchorPoint({1.f, .5f});
+    rightMenu->ignoreAnchorPointForPosition(false);
+    rightMenu->setContentSize({130.f, ROW_H});
+    rightMenu->setLayout(
+        RowLayout::create()->setGap(4.f)->setAxisAlignment(AxisAlignment::End)->setAutoScale(false)
+    );
+    rightMenu->setPosition({LIST_W - 6.f, ROW_H / 2.f});
+    row->addChild(rightMenu);
+    return row;
+}
+
+void fillList(ScrollLayer* list, std::vector<CCNode*> const& rows) {
+    list->m_contentLayer->removeAllChildren();
+    float height = std::max(LIST_H, rows.size() * ROW_H);
+    list->m_contentLayer->setContentSize({LIST_W, height});
+    for (size_t i = 0; i < rows.size(); i++) {
+        rows[i]->setPosition({0.f, height - (i + 1) * ROW_H});
+        list->m_contentLayer->addChild(rows[i]);
+    }
+    list->scrollToTop();
+}
+
+ScrollLayer* makeList(CCNode* parent, float yOffset) {
+    auto* listBg = CCLayerColor::create(ccc4(0, 0, 0, 60), LIST_W, LIST_H);
+    listBg->ignoreAnchorPointForPosition(false);
+    parent->addChildAtPosition(listBg, Anchor::Center, {0.f, yOffset});
+
+    auto* list = ScrollLayer::create({LIST_W, LIST_H});
+    list->ignoreAnchorPointForPosition(false);
+    parent->addChildAtPosition(list, Anchor::Center, {0.f, yOffset});
+    return list;
+}
+
+std::string lowercase(std::string s) {
+    std::ranges::transform(s, s.begin(), [](unsigned char c) { return std::tolower(c); });
+    return s;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------- NongPopup
+
+NongPopup* NongPopup::create(int key, CustomSongWidget* widget) {
+    auto* ret = new NongPopup();
+    if (ret->init(key, widget)) {
+        ret->autorelease();
+        return ret;
+    }
+    delete ret;
+    return nullptr;
+}
+
+bool NongPopup::init(int key, CustomSongWidget* widget) {
+    if (!Popup::init(370.f, 260.f)) return false;
+    m_key = key;
+    m_widget = widget;
+
+    this->setTitle("Nong Songs");
+
+    std::string idText = key < 0 ? fmt::format("RobTop song #{}", -key) : fmt::format("Song ID: {}", key);
+    auto* idLabel = CCLabelBMFont::create(idText.c_str(), "goldFont.fnt");
+    idLabel->setScale(.5f);
+    m_mainLayer->addChildAtPosition(idLabel, Anchor::Top, {0.f, -42.f});
+
+    m_list = makeList(m_mainLayer, 5.f);
+
+    auto* bottom = CCMenu::create();
+    bottom->setContentSize({340.f, 34.f});
+    bottom->setLayout(RowLayout::create()->setGap(8.f)->setAutoScale(true));
+    bottom->addChild(textButton("Add File", "GJ_button_01.png", .6f, [this](auto) { this->onPickFile(); }));
+    bottom->addChild(textButton("Add Link", "GJ_button_02.png", .6f, [this](auto) { this->onAddUrl(); }));
+    bottom->addChild(textButton("Search", "GJ_button_03.png", .6f, [this](auto) { this->onSearch(); }));
+    bottom->updateLayout();
+    m_mainLayer->addChildAtPosition(bottom, Anchor::Bottom, {0.f, 24.f});
+
+    this->rebuildList();
+    return true;
+}
+
+void NongPopup::refresh() {
+    this->rebuildList();
+    this->updateWidget();
+}
+
+void NongPopup::rebuildList() {
+    auto& mgr = NongManager::get();
+    auto* data = mgr.find(m_key);
+    auto const* active = mgr.activeNong(m_key);
+    std::vector<CCNode*> rows;
+
+    // Original song row
+    {
+        auto* menu = CCMenu::create();
+        if (!active) {
+            menu->addChild(textButton("Active", "GJ_button_05.png", .5f, [](auto) {}));
+        } else {
+            menu->addChild(textButton("Use", "GJ_button_01.png", .5f, [this](auto) {
+                NongManager::get().setActive(m_key, "");
+                this->refresh();
+            }));
+        }
+        std::string name = data && !data->defaultName.empty() ? data->defaultName : "Original song";
+        std::string artist = data && !data->defaultArtist.empty() ? "Original - " + data->defaultArtist : "Original";
+        rows.push_back(makeRow(0, name, artist, menu));
+    }
+
+    if (data) {
+        int index = 1;
+        for (auto const& n : data->nongs) {
+            bool exists = asp::fs::exists(mgr.pathFor(m_key, n));
+            bool isActive = active && active->id == n.id;
+            auto* menu = CCMenu::create();
+
+            if (isActive) {
+                menu->addChild(textButton("Active", "GJ_button_05.png", .5f, [](auto) {}));
+            } else if (exists) {
+                menu->addChild(textButton("Use", "GJ_button_01.png", .5f, [this, id = n.id](auto) {
+                    NongManager::get().setActive(m_key, id);
+                    this->refresh();
+                }));
+            }
+
+            auto* trash = CCSprite::createWithSpriteFrameName("GJ_trashBtn_001.png");
+            trash->setScale(.6f);
+            menu->addChild(CCMenuItemExt::createSpriteExtra(trash, [this, id = n.id, name = n.name](auto) {
+                this->confirmDelete(id, name);
+            }));
+
+            std::string sub = n.artist;
+            if (!exists) sub = "File missing - " + sub;
+            else if (n.startOffset != 0) sub += fmt::format("  (offset {}ms)", n.startOffset);
+            rows.push_back(makeRow(index++, n.name, sub, menu));
+        }
+    }
+
+    fillList(m_list, rows);
+    handleTouchPriority(this, true);
+}
+
+void NongPopup::updateWidget() {
+    auto widget = m_widget.lock();
+    if (!widget || !widget->m_songInfoObject) return;
+
+    auto& mgr = NongManager::get();
+    auto* obj = widget->m_songInfoObject;
+    if (auto const* active = mgr.activeNong(m_key)) {
+        obj->m_songName = active->name;
+        obj->m_artistName = active->artist;
+    } else if (auto* data = mgr.find(m_key); data && !data->defaultName.empty()) {
+        obj->m_songName = data->defaultName;
+        obj->m_artistName = data->defaultArtist;
+    }
+    widget->updateSongInfo();
+}
+
+void NongPopup::confirmDelete(std::string id, std::string name) {
+    createQuickPopup(
+        "Delete NONG", fmt::format("Delete <cy>{}</c>? The song file will be removed.", name), "Cancel", "Delete",
+        [self = WeakRef(this), key = m_key, id](FLAlertLayer*, bool yes) {
+            if (!yes) return;
+            NongManager::get().remove(key, id);
+            if (auto popup = self.lock()) popup->refresh();
+        }
+    );
+}
+
+void NongPopup::onPickFile() {
+    if (m_picking) return;
+    m_picking = true;
+
+    file::FilePickOptions options;
+#ifndef GEODE_IS_IOS
+    // On iPhone the system picker gets no filter: GD's "*.ext" style filters don't map to
+    // iOS file types and would grey out every file. The extension is checked below instead.
+    file::FilePickOptions::Filter filter;
+    filter.description = "Songs";
+    for (auto const& ext : NongManager::supportedExtensions()) filter.files.insert("*." + ext);
+    options.filters.push_back(std::move(filter));
+#endif
+
+    runAsync<file::PickResult>(
+        file::pick(file::PickMode::OpenFile, std::move(options)),
+        [self = WeakRef(this), key = m_key](file::PickResult result) {
+            auto popup = self.lock();
+            if (popup) popup->m_picking = false;
+
+            if (result.isErr()) {
+                FLAlertLayer::create("Error", fmt::format("Could not open the file: {}", result.unwrapErr()), "OK")->show();
+                return;
+            }
+            auto picked = std::move(result).unwrap();
+            if (!picked) return;  // cancelled
+
+            asp::fs::Path path = *picked;
+            std::string ext = std::string(path.extension().value_or(""));
+            if (!NongManager::isSupportedExtension(ext)) {
+                FLAlertLayer::create(
+                    "Unsupported file",
+                    "Pick an audio file: <cy>mp3, ogg, wav, m4a, aac, flac or aiff</c>.", "OK"
+                )->show();
+                return;
+            }
+
+            // Copy it into our own folder right away. On iPhone the picker hands us a temporary
+            // copy that iOS may clean up, so we must not keep a reference to it.
+            auto pendingDir = NongManager::get().pendingDir();
+            (void)asp::fs::createDirAll(pendingDir);
+            auto pending = pendingDir / fmt::format("{}.{}", makeId(), lowercase(ext.front() == '.' ? ext.substr(1) : ext));
+            if (auto r = asp::fs::copy(path, pending); !r) {
+                FLAlertLayer::create("Error", fmt::format("Could not copy the file: {}", r.unwrapErr().message()), "OK")->show();
+                return;
+            }
+#ifdef GEODE_IS_IOS
+            (void)asp::fs::removeFile(path);
+#endif
+            std::string stem = std::string(path.stem().value_or("New song"));
+            auto onAdded = [self]() {
+                if (auto p = self.lock()) p->refresh();
+            };
+            if (auto* add = AddNongPopup::create(key, pending, stem, onAdded)) add->show();
+        }
+    );
+}
+
+void NongPopup::onAddUrl() {
+    if (auto* add = AddNongPopup::create(m_key, std::nullopt, "", [self = WeakRef(this)]() {
+            if (auto p = self.lock()) p->refresh();
+        })) {
+        add->show();
+    }
+}
+
+void NongPopup::onSearch() {
+    if (auto* popup = IndexPopup::create(m_key, [self = WeakRef(this)]() {
+            if (auto p = self.lock()) p->refresh();
+        })) {
+        popup->show();
+    }
+}
+
+// ---------------------------------------------------------------- AddNongPopup
+
+AddNongPopup* AddNongPopup::create(
+    int key, std::optional<asp::fs::Path> pendingFile, std::string suggestedName, std::function<void()> onAdded
+) {
+    auto* ret = new AddNongPopup();
+    if (ret->init(key, std::move(pendingFile), std::move(suggestedName), std::move(onAdded))) {
+        ret->autorelease();
+        return ret;
+    }
+    delete ret;
+    return nullptr;
+}
+
+bool AddNongPopup::init(
+    int key, std::optional<asp::fs::Path> pendingFile, std::string suggestedName, std::function<void()> onAdded
+) {
+    if (!Popup::init(320.f, 240.f)) return false;
+    m_key = key;
+    m_pending = std::move(pendingFile);
+    m_onAdded = std::move(onAdded);
+    bool fileMode = m_pending.has_value();
+
+    this->setTitle(fileMode ? "Add Song File" : "Add From Link");
+
+    // Inputs sit in the upper half so the iPhone keyboard doesn't cover them.
+    float y = 52.f;
+    auto addInput = [&](std::string placeholder, CommonFilter filter) {
+        auto* input = TextInput::create(250.f, std::move(placeholder));
+        input->setCommonFilter(filter);
+        input->setMaxCharCount(filter == CommonFilter::Uint ? 8 : 100);
+        input->setScale(.85f);
+        m_mainLayer->addChildAtPosition(input, Anchor::Center, {0.f, y});
+        y -= 32.f;
+        return input;
+    };
+
+    if (!fileMode) {
+        m_urlInput = addInput("Direct link to an audio file", CommonFilter::Any);
+        m_urlInput->setMaxCharCount(0);  // links can be long
+
+        auto* pasteMenu = CCMenu::create();
+        pasteMenu->setContentSize({40.f, 30.f});
+        auto* paste = textButton("Paste", "GJ_button_04.png", .45f, [this](auto) {
+            m_urlInput->setString(clipboard::read());
+        });
+        pasteMenu->addChildAtPosition(paste, Anchor::Center);
+        m_mainLayer->addChildAtPosition(pasteMenu, Anchor::Center, {132.f, y + 32.f});
+    }
+    m_nameInput = addInput("Song name", CommonFilter::Any);
+    m_artistInput = addInput("Artist", CommonFilter::Any);
+    m_offsetInput = addInput("Start offset in ms (optional)", CommonFilter::Uint);
+
+    if (!suggestedName.empty()) m_nameInput->setString(suggestedName);
+
+    m_status = CCLabelBMFont::create("", "chatFont.fnt");
+    m_status->setScale(.7f);
+    m_mainLayer->addChildAtPosition(m_status, Anchor::Bottom, {0.f, 52.f});
+
+    m_addMenu = CCMenu::create();
+    m_addMenu->setContentSize({100.f, 34.f});
+    m_addMenu->addChildAtPosition(textButton("Add", "GJ_button_01.png", .8f, [this](auto) { this->onAdd(); }), Anchor::Center);
+    m_mainLayer->addChildAtPosition(m_addMenu, Anchor::Bottom, {0.f, 26.f});
+
+    this->schedule(schedule_selector(AddNongPopup::tickProgress), .1f);
+    return true;
+}
+
+int AddNongPopup::readOffset() {
+    return parseInt(m_offsetInput->getString()).value_or(0);
+}
+
+void AddNongPopup::onAdd() {
+    if (m_busy) return;
+    std::string name = m_nameInput->getString();
+    std::string artist = m_artistInput->getString();
+    if (name.empty()) {
+        Notification::create("Enter a song name", NotificationIcon::Warning)->show();
+        return;
+    }
+
+    if (m_pending) {
+        auto res = NongManager::get().addFile(m_key, *m_pending, true, name, artist, this->readOffset(), "local", "", true);
+        if (!res) {
+            FLAlertLayer::create("Error", res.unwrapErr(), "OK")->show();
+            return;
+        }
+        m_added = true;
+        this->finish("Song added", true);
+        return;
+    }
+
+    std::string url = m_urlInput->getString();
+    if (!url.starts_with("http://") && !url.starts_with("https://")) {
+        Notification::create("Enter a link starting with https://", NotificationIcon::Warning)->show();
+        return;
+    }
+
+    m_busy = true;
+    m_addMenu->setVisible(false);
+    m_status->setString("Downloading... 0%");
+    m_progress = std::make_shared<DownloadProgress>();
+
+    downloadSong(
+        url, m_progress,
+        [self = WeakRef(this), key = m_key, name, artist, url, offset = this->readOffset(), onAdded = m_onAdded](
+            Result<asp::fs::Path> result
+        ) {
+            auto popup = self.lock();
+            if (popup) popup->m_busy = false;
+
+            if (!result) {
+                if (popup) {
+                    popup->m_addMenu->setVisible(true);
+                    popup->m_status->setString("");
+                }
+                FLAlertLayer::create("Download failed", result.unwrapErr(), "OK")->show();
+                return;
+            }
+            auto added = NongManager::get().addFile(key, result.unwrap(), true, name, artist, offset, "url", url, true);
+            if (!added) {
+                FLAlertLayer::create("Error", added.unwrapErr(), "OK")->show();
+                if (popup) popup->m_addMenu->setVisible(true);
+                return;
+            }
+            if (popup) {
+                popup->m_added = true;
+                popup->finish("Song downloaded", true);
+            } else {
+                // The form was closed while downloading: still update the song list.
+                Notification::create(fmt::format("Downloaded {}", name), NotificationIcon::Success)->show();
+                if (onAdded) onAdded();
+            }
+        }
+    );
+}
+
+void AddNongPopup::tickProgress(float) {
+    if (m_busy && m_progress) {
+        m_status->setString(fmt::format("Downloading... {}%", static_cast<int>(m_progress->value * 100.f)).c_str());
+    }
+}
+
+void AddNongPopup::finish(std::string const& message, bool ok) {
+    Notification::create(message, ok ? NotificationIcon::Success : NotificationIcon::Error)->show();
+    if (m_onAdded) m_onAdded();
+    Popup::onClose(nullptr);
+}
+
+void AddNongPopup::onClose(CCObject* sender) {
+    if (m_busy) {
+        Notification::create("Download continues in the background", NotificationIcon::Info)->show();
+    }
+    if (m_pending && !m_added) (void)asp::fs::removeFile(*m_pending);
+    Popup::onClose(sender);
+}
+
+// ---------------------------------------------------------------- IndexPopup
+
+IndexPopup* IndexPopup::create(int key, std::function<void()> onAdded) {
+    auto* ret = new IndexPopup();
+    if (ret->init(key, std::move(onAdded))) {
+        ret->autorelease();
+        return ret;
+    }
+    delete ret;
+    return nullptr;
+}
+
+bool IndexPopup::init(int key, std::function<void()> onAdded) {
+    if (!Popup::init(370.f, 240.f)) return false;
+    m_key = key;
+    m_onAdded = std::move(onAdded);
+
+    this->setTitle("Song Search");
+
+    m_list = makeList(m_mainLayer, -8.f);
+
+    m_status = CCLabelBMFont::create("Loading song index...", "chatFont.fnt");
+    m_status->setScale(.7f);
+    m_mainLayer->addChildAtPosition(m_status, Anchor::Top, {0.f, -42.f});
+
+    m_spinner = LoadingSpinner::create(40.f);
+    m_mainLayer->addChildAtPosition(m_spinner, Anchor::Center, {0.f, -8.f});
+
+    this->schedule(schedule_selector(IndexPopup::tickProgress), .1f);
+
+    IndexManager::get().load([self = WeakRef(this)]() {
+        if (auto popup = self.lock()) popup->showResults();
+    });
+    return true;
+}
+
+void IndexPopup::showResults() {
+    if (m_spinner) {
+        m_spinner->removeFromParent();
+        m_spinner = nullptr;
+    }
+
+    auto& index = IndexManager::get();
+    auto const* songs = index.songsFor(m_key);
+    if (!index.isLoaded()) {
+        m_status->setString(index.lastError().empty() ? "Could not load the song index" : index.lastError().c_str());
+        return;
+    }
+    if (!songs || songs->empty()) {
+        m_status->setString("No songs found for this ID");
+        return;
+    }
+    m_status->setString(fmt::format("{} songs found", songs->size()).c_str());
+
+    std::vector<CCNode*> rows;
+    int i = 0;
+    for (auto const& song : *songs) {
+        auto* menu = CCMenu::create();
+        menu->addChild(textButton("Get", "GJ_button_01.png", .5f, [this, song](auto) {
+            if (m_busy) return;
+            m_busy = true;
+            m_progress = std::make_shared<DownloadProgress>();
+            m_status->setString(fmt::format("Downloading {}... 0%", song.name).c_str());
+
+            downloadSong(song.url, m_progress, [self = WeakRef(this), key = m_key, song](Result<asp::fs::Path> result) {
+                auto popup = self.lock();
+                if (popup) popup->m_busy = false;
+                if (!result) {
+                    if (popup) popup->m_status->setString("Download failed");
+                    FLAlertLayer::create("Download failed", result.unwrapErr(), "OK")->show();
+                    return;
+                }
+                auto added = NongManager::get().addFile(
+                    key, result.unwrap(), true, song.name, song.artist, song.startOffset, "index", song.url, true
+                );
+                if (!added) {
+                    FLAlertLayer::create("Error", added.unwrapErr(), "OK")->show();
+                    return;
+                }
+                Notification::create(fmt::format("{} is now active", song.name), NotificationIcon::Success)->show();
+                if (popup) {
+                    popup->m_status->setString(fmt::format("Added {}", song.name).c_str());
+                    if (popup->m_onAdded) popup->m_onAdded();
+                }
+            });
+        }));
+        rows.push_back(makeRow(i++, song.name, fmt::format("{}  -  {}", song.artist, song.indexName), menu));
+    }
+    fillList(m_list, rows);
+    handleTouchPriority(this, true);
+}
+
+void IndexPopup::tickProgress(float) {
+    if (m_busy && m_progress) {
+        m_status->setString(fmt::format("Downloading... {}%", static_cast<int>(m_progress->value * 100.f)).c_str());
+    }
+}
+
+}  // namespace nong

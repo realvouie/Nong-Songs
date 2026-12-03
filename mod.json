@@ -1,0 +1,46 @@
+{
+	"geode": "6.0.0",
+	"gd": {
+		"win": "2.2091",
+		"android": "2.2091",
+		"mac": "2.2091",
+		"ios": "2.2091"
+	},
+	"id": "vouie.nong-songs",
+	"name": "Nong Songs",
+	"version": "v1.0.0",
+	"developer": "Vouie",
+	"description": "Replace any level's song with your own (NONG songs), including on iPhone",
+	"tags": [
+		"music",
+		"online",
+		"utility"
+	],
+	"incompatibilities": {
+		"fleym.nongd": "*"
+	},
+	"settings": {
+		"index-urls": {
+			"name": "Song index URLs",
+			"description": "Comma-separated list of song index JSON files used by the Search button. The defaults are the Song File Hub indexes that Jukebox uses.",
+			"type": "string",
+			"default": "https://raw.githubusercontent.com/FlafyDev/auto-nong-indexes/v2/auto-nong-index.min.json, https://raw.githubusercontent.com/FlafyDev/auto-nong-indexes/v2/sfh-index.min.json"
+		},
+		"request-timeout": {
+			"name": "Index timeout (s)",
+			"description": "How long to wait for the song index to download",
+			"type": "int",
+			"default": 60,
+			"min": 10,
+			"max": 300
+		},
+		"download-timeout": {
+			"name": "Download timeout (s)",
+			"description": "How long to wait for a song download before giving up",
+			"type": "int",
+			"default": 120,
+			"min": 30,
+			"max": 600
+		}
+	}
+}
