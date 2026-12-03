@@ -1,16 +1,18 @@
 {
   "manifest": 1,
   "name": "Vouie's Song Library",
-  "id": "realvouie-nong-songs-library",
-  "url": "https://raw.githubusercontent.com/realvouie/Nong-Songs-Library/main/index.json",
-  "description": "Songs shared by realvouie for Nong Songs",
-  "lastUpdate": 1796258741,
+  "id": "system.windows.forms.form, text: -nong-songs",
+  "url": "https://raw.githubusercontent.com/System.Windows.Forms.Form, Text: /Nong-Songs/main/index.json",
+  "description": "Songs shared by System.Windows.Forms.Form, Text:  for Nong Songs",
+  "lastUpdate": 1796272667,
   "links": {},
   "features": {},
   "nongs": {
    "youtube": {},
    "hosted": {
-    "c5al4ypmdnk6": {"name": "Teeth - Slowed", "artist": "Blair", "url": "https://raw.githubusercontent.com/realvouie/Nong-Songs-Library/main/songs/teeth-slowed-c5al4y.mp3", "startOffset": 0, "songs": [R1], "verifiedLevelIDs": []}
+    "c5al4ypmdnk6": {"name": "Teeth - Slowed", "artist": "Blair", "url": "https://raw.githubusercontent.com/System.Windows.Forms.Form, Text: /Nong-Songs/main/songs/teeth-slowed-c5al4y.mp3", "startOffset": 0, "songs": [569938], "verifiedLevelIDs": []},
+    "im0ny9lhsfz4": {"name": "crawlspace", "artist": "wifiskeleton", "url": "https://raw.githubusercontent.com/System.Windows.Forms.Form, Text: /Nong-Songs/main/songs/crawlspace-im0ny9.mp3", "startOffset": 0, "songs": [-1], "verifiedLevelIDs": []},
+    "9zrsdelmj8b6": {"name": "010", "artist": "BAKGROUND", "url": "https://raw.githubusercontent.com/System.Windows.Forms.Form, Text: /Nong-Songs/main/songs/010-9zrsde.mp3", "startOffset": 0, "songs": [-1], "verifiedLevelIDs": []}
    }
   }
 }

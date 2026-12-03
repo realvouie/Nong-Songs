@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.1.6
+- **Main levels**: swap the songs of RobTop's main levels (Stereo Madness, Back On Track...). Tap the new pink music button on the right side of the level select screen to pick a NONG for the level that's showing.
+
 ## v1.1.5
 - **Catalog fixed for real**: it now loads only your song library (a tiny file) instead of waiting for every song index, so it opens in a second or two. Old saved settings and old library links can't break it anymore.
 - The Catalog remembers the last list, so it still works offline (marked "offline - saved list").

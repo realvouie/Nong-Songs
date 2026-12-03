@@ -167,9 +167,9 @@ bool NongPopup::init(int key, CustomSongWidget* widget) {
     this->setTitle("Nong Songs");
 
     std::string idText = key < 0 ? fmt::format("RobTop song #{}", -key) : fmt::format("Song ID: {}", key);
-    auto* idLabel = CCLabelBMFont::create(idText.c_str(), "goldFont.fnt");
-    idLabel->setScale(.5f);
-    m_mainLayer->addChildAtPosition(idLabel, Anchor::Top, {0.f, -42.f});
+    m_idLabel = CCLabelBMFont::create(idText.c_str(), "goldFont.fnt");
+    m_idLabel->setScale(.5f);
+    m_mainLayer->addChildAtPosition(m_idLabel, Anchor::Top, {0.f, -42.f});
 
     m_list = makeList(m_mainLayer, 5.f);
 
@@ -193,6 +193,12 @@ bool NongPopup::init(int key, CustomSongWidget* widget) {
 
     this->rebuildList();
     return true;
+}
+
+void NongPopup::setLevelName(std::string const& name) {
+    if (!m_idLabel || name.empty()) return;
+    m_idLabel->setString(fmt::format("{}  -  RobTop song", name).c_str());
+    m_idLabel->limitLabelWidth(300.f, .5f, .1f);
 }
 
 void NongPopup::refresh() {

@@ -19,6 +19,8 @@ class NongPopup : public geode::Popup {
 public:
     static NongPopup* create(int key, CustomSongWidget* widget);
     void refresh();
+    // Shown under the title for main levels ("Stereo Madness - RobTop song").
+    void setLevelName(std::string const& name);
 
 protected:
     bool init(int key, CustomSongWidget* widget);
@@ -32,6 +34,7 @@ protected:
 
     int m_key = 0;
     geode::WeakRef<CustomSongWidget> m_widget;
+    cocos2d::CCLabelBMFont* m_idLabel = nullptr;
     geode::ScrollLayer* m_list = nullptr;
     bool m_picking = false;
 };
